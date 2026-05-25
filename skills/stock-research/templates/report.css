@@ -1,0 +1,701 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --primary: #1a365d;
+    --primary-light: #2c5282;
+    --accent: #2b6cb0;
+    --accent-light: #bee3f8;
+    --accent-bg: #ebf8ff;
+    --text: #1a202c;
+    --text-sec: #4a5568;
+    --muted: #718096;
+    --border: #e2e8f0;
+    --bg-light: #f7fafc;
+    --success: #38a169;
+    --danger: #e53e3e;
+    --warning: #dd6b20;
+}
+
+body {
+    font-family: "PingFang SC", "Heiti SC", -apple-system, sans-serif;
+    font-size: 11pt;
+    line-height: 1.7;
+    color: var(--text);
+    background: #ffffff;
+    width: 794px;
+}
+
+/* ══════════════════════════════════════
+   Cover Header (深蓝首页头部)
+   ══════════════════════════════════════ */
+
+.cover-header {
+    background: var(--primary);
+    color: #ffffff;
+    padding: 20px 25mm 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 3px solid #3182ce;
+}
+
+.cover-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.cover-company {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+}
+
+.cover-nickname {
+    font-size: 11px;
+    opacity: 0.6;
+    margin-top: 3px;
+}
+
+.cover-author {
+    font-size: 9px;
+    opacity: 0.4;
+    margin-top: 2px;
+}
+
+.cover-header-right {
+    text-align: right;
+}
+
+.cover-price {
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.cover-mktcap {
+    font-size: 11px;
+    opacity: 0.6;
+    margin-top: 3px;
+}
+
+/* ══════════════════════════════════════
+   Content
+   ══════════════════════════════════════ */
+
+.content {
+    padding: 0 25mm;
+}
+
+/* ══════════════════════════════════════
+   Section Header
+   ══════════════════════════════════════ */
+
+.section { margin-bottom: 26px; }
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+}
+
+.section-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.section-badge {
+    display: inline-flex;
+    align-items: center; justify-content: center;
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 14px; font-weight: 800;
+    flex-shrink: 0;
+}
+
+.section-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.section-subtitle {
+    font-size: 9px;
+    color: #a0aec0;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    font-weight: 500;
+}
+
+/* ══════════════════════════════════════
+   Sub-headers (财务快照 / 估值定位)
+   ══════════════════════════════════════ */
+
+.sub-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 8px;
+}
+
+.sub-header-icon {
+    width: 16px; height: 16px;
+}
+
+.sub-header-bar {
+    width: 3px; height: 14px;
+    background: var(--accent);
+    border-radius: 2px;
+}
+
+/* ══════════════════════════════════════
+   01 — 投资结论
+   ══════════════════════════════════════ */
+
+.conclusion-box {
+    background: var(--bg-light);
+    border-left: 4px solid var(--accent);
+    padding: 16px 18px;
+    font-size: 12px;
+    line-height: 1.9;
+    color: var(--text);
+    border-radius: 0 6px 6px 0;
+}
+
+/* ══════════════════════════════════════
+   02 — 定位 × 交易逻辑
+   ══════════════════════════════════════ */
+
+.two-col { display: flex; gap: 24px; }
+.two-col .col { flex: 1; }
+
+.col-header {
+    font-size: 13px; font-weight: 700;
+    color: var(--primary);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 10px;
+}
+
+.pos-card {
+    display: flex; gap: 10px;
+    align-items: flex-start;
+    padding: 10px;
+    background: var(--bg-light);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    border: 1px solid #edf2f7;
+}
+
+.pos-icon {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+}
+
+.pos-content { flex: 1; min-width: 0; }
+
+.pos-label {
+    font-size: 11px; font-weight: 700;
+    color: var(--text); margin-bottom: 2px;
+}
+
+.pos-value {
+    font-size: 10px; color: var(--text-sec);
+    line-height: 1.5;
+}
+
+.narr-item {
+    display: flex; gap: 8px;
+    align-items: flex-start;
+    margin-bottom: 10px;
+}
+
+.narr-bullet {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0; margin-top: 5px;
+}
+
+.narr-content { flex: 1; min-width: 0; }
+
+.narr-label {
+    font-size: 11px; font-weight: 700;
+    color: var(--text); margin-bottom: 2px;
+}
+
+.narr-value {
+    font-size: 10px; color: var(--text-sec);
+    line-height: 1.5;
+}
+
+.target-price-box {
+    margin-top: 10px;
+    padding: 8px 14px;
+    background: var(--accent-bg);
+    border: 1px solid var(--accent-light);
+    border-radius: 6px;
+    font-size: 12px; font-weight: 600;
+    color: var(--primary);
+}
+
+.target-amount {
+    font-size: 16px; font-weight: 800;
+    color: var(--accent); margin-left: 4px;
+}
+
+/* ══════════════════════════════════════
+   Tables (浅灰表头)
+   ══════════════════════════════════════ */
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    margin: 4px 0;
+}
+
+table thead th {
+    background: #f0f4f8;
+    color: var(--text);
+    font-weight: 600;
+    text-align: left;
+    padding: 9px 12px;
+    font-size: 10px;
+    border-bottom: 1px solid #d0d8e2;
+}
+
+table tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    line-height: 1.5;
+}
+
+table tbody td .note {
+    color: var(--muted);
+    font-size: inherit;
+}
+
+td[style*="font-size:16px"] .note {
+    font-size: 10px;
+    display: block;
+    line-height: 1.4;
+    margin-top: 2px;
+}
+
+table tbody tr:nth-child(even) td {
+    background: var(--bg-light);
+}
+
+/* ── 可见度 Pill ── */
+
+.vis-badge {
+    display: inline-block;
+    padding: 3px 14px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 11px;
+}
+
+.vis-badge.vis-high {
+    background: var(--accent-bg);
+    color: var(--accent);
+    border: 1px solid var(--accent-light);
+}
+
+.vis-badge.vis-mid {
+    background: #fffbeb;
+    color: #b7791f;
+    border: 1px solid #fbd38d;
+}
+
+.vis-badge.vis-low {
+    background: #fff5f5;
+    color: #c53030;
+    border: 1px solid #feb2b2;
+}
+
+/* ── 验证节点列表 ── */
+
+.verify-list {
+    list-style: disc;
+    padding-left: 14px;
+    margin: 0;
+}
+
+.verify-list li {
+    margin-bottom: 2px;
+    line-height: 1.45;
+}
+
+/* ── 信号 Badge ── */
+
+.signal-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 9.5px;
+    font-weight: 500;
+}
+
+.signal-badge.sig-positive {
+    background: #f0fff4;
+    color: #276749;
+    border: 1px solid #c6f6d5;
+}
+
+.signal-badge.sig-negative {
+    background: #fff5f5;
+    color: #9b2c2c;
+    border: 1px solid #feb2b2;
+}
+
+.signal-badge.sig-neutral {
+    background: #edf2f7;
+    color: var(--text-sec);
+    border: 1px solid #e2e8f0;
+}
+
+/* ══════════════════════════════════════
+   03 — 关键假设 (3列卡片)
+   ══════════════════════════════════════ */
+
+.assumptions-section {
+    margin-top: 14px;
+}
+
+.assumptions-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+
+.assumption-card {
+    background: var(--bg-light);
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.assumption-icon {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 6px;
+}
+
+.assumption-title {
+    font-size: 11px; font-weight: 700;
+    color: var(--text); margin-bottom: 4px;
+}
+
+.assumption-desc {
+    font-size: 9.5px; color: var(--text-sec);
+    line-height: 1.5;
+}
+
+/* ══════════════════════════════════════
+   04 — 估值定位 (绿色勾选)
+   ══════════════════════════════════════ */
+
+.valuation-list {
+    padding: 0;
+}
+
+.valuation-item {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 11px;
+    color: var(--text);
+    margin-bottom: 6px;
+    line-height: 1.6;
+}
+
+.val-check {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+/* ══════════════════════════════════════
+   05 — 预期差
+   ══════════════════════════════════════ */
+
+.alpha-direction {
+    font-size: 13px; font-weight: 700;
+    margin-bottom: 10px;
+    margin-top: 16px;
+}
+
+.alpha-direction.positive { color: var(--success); }
+.alpha-direction.negative { color: var(--warning); }
+
+.alpha-block {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    margin-bottom: 16px;
+    border-radius: 8px;
+    padding: 18px 20px;
+}
+
+.alpha-block.positive {
+    background: #f7fdf9;
+    border: 1px solid #c6f6d5;
+}
+
+.alpha-block.negative {
+    background: #fffdf5;
+    border: 1px solid #fbd38d;
+}
+
+.alpha-icon {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.alpha-content {
+    flex: 1; min-width: 0;
+}
+
+.alpha-field {
+    font-size: 11px; line-height: 1.75;
+    margin-bottom: 4px;
+}
+
+.alpha-field strong { color: var(--text); font-weight: 600; }
+
+.alpha-verify {
+    font-size: 10px; color: var(--muted);
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+}
+
+/* ══════════════════════════════════════
+   06 — Thesis Killer × 跟踪
+   ══════════════════════════════════════ */
+
+.thesis-killer-box {
+    background: var(--bg-light);
+    border-left: 4px solid var(--primary);
+    border-radius: 0 6px 6px 0;
+    padding: 14px 18px;
+    margin-bottom: 14px;
+    font-size: 11px; line-height: 1.8;
+    color: var(--text);
+}
+
+.next-event-section {
+    margin-top: 4px;
+}
+
+.next-event-list {
+    padding: 4px 0 0 4px;
+}
+
+.next-event-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text);
+    line-height: 1.6;
+    margin-bottom: 6px;
+}
+
+.next-event-item strong { color: var(--primary); font-weight: 600; }
+
+/* ══════════════════════════════════════
+   Disclaimer
+   ══════════════════════════════════════ */
+
+.disclaimer {
+    margin-top: 28px; padding-top: 20px;
+    border-top: 2px solid var(--border);
+}
+
+.disclaimer-title {
+    font-size: 16px; font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 16px; text-align: center;
+}
+
+.disclaimer-text {
+    font-size: 10px;
+    color: var(--text-sec);
+    line-height: 1.8;
+}
+
+/* ══════════════════════════════════════
+   Footer
+   ══════════════════════════════════════ */
+
+.report-footer {
+    margin-top: 18px; padding: 12px 0;
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between;
+    font-size: 9px; color: var(--muted);
+}
+
+/* ══════════════════════════════════════
+   Trend Indicators (shared)
+   ══════════════════════════════════════ */
+
+.trend-up   { color: var(--success); font-weight: 600; }
+.trend-down { color: var(--danger);  font-weight: 600; }
+.trend-flat { color: var(--muted);   font-weight: 600; }
+
+/* ══════════════════════════════════════
+   Deep Mode — Enhanced Markdown Body
+   ══════════════════════════════════════ */
+
+.deep-section { margin-bottom: 20px; }
+
+.deep-body h3 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-top: 16px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.deep-body h3::before {
+    content: '';
+    display: inline-block;
+    width: 3px; height: 14px;
+    background: var(--accent);
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+
+.deep-body h4 {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--primary-light);
+    margin-top: 12px;
+    margin-bottom: 6px;
+}
+
+.deep-body p {
+    font-size: 10.5pt;
+    margin-bottom: 6pt;
+    line-height: 1.8;
+}
+
+.deep-body strong {
+    color: var(--primary);
+}
+
+.deep-body u {
+    text-decoration: none;
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 1px;
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.deep-body mark {
+    background: #fef3c7;
+    color: var(--text);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-weight: 500;
+}
+
+.deep-body table strong {
+    color: var(--accent);
+}
+
+.deep-body blockquote {
+    background: var(--bg-light);
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px;
+    margin: 14px 0;
+    border-radius: 0 6px 6px 0;
+    font-size: 10.5pt;
+    line-height: 1.8;
+    color: var(--text);
+}
+
+.deep-body blockquote strong {
+    color: var(--accent);
+}
+
+.deep-body table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    margin: 10px 0;
+}
+
+.deep-body table thead th {
+    background: #f0f4f8;
+    color: var(--text);
+    font-weight: 600;
+    text-align: left;
+    padding: 9px 12px;
+    font-size: 10px;
+    border-bottom: 1px solid #d0d8e2;
+}
+
+.deep-body table tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    line-height: 1.5;
+}
+
+.deep-body table tbody tr:nth-child(even) td {
+    background: var(--bg-light);
+}
+
+.deep-body ul, .deep-body ol {
+    margin: 6px 0;
+    padding-left: 18px;
+}
+
+.deep-body li {
+    margin-bottom: 4px;
+    font-size: 10.5pt;
+    line-height: 1.7;
+}
+
+.deep-body hr {
+    display: none;
+}
+
+.deep-body img {
+    max-width: 100%;
+}
+
+/* ══════════════════════════════════════
+   Print
+   ══════════════════════════════════════ */
+
+@media print {
+    .alpha-block { break-inside: avoid; }
+    table { break-inside: avoid; }
+    .pos-card { break-inside: avoid; }
+    .section-header { break-after: avoid; }
+    .assumptions-grid { break-inside: avoid; }
+    .deep-body blockquote { break-inside: avoid; }
+    .deep-section { break-inside: auto; }
+}

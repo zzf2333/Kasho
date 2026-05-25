@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>{{ css }}</style>
+</head>
+<body>
+
+<!-- ═══ Focus / Deep Mode ═══ -->
+<div class="content">
+
+  {% for sec in deep_sections %}
+  <div class="section deep-section">
+    <div class="section-header">
+      <div class="section-header-left">
+        {% if sec.number %}
+        <div class="section-badge">{{ sec.number }}</div>
+        {% endif %}
+        <div class="section-title">{{ sec.title }}</div>
+      </div>
+      {% if sec.subtitle %}
+      <div class="section-subtitle">{{ sec.subtitle }}</div>
+      {% endif %}
+    </div>
+    <div class="deep-body">{{ sec.html_content | trends }}</div>
+  </div>
+  {% endfor %}
+
+  <div class="disclaimer">
+    <div class="disclaimer-title">免责声明</div>
+    <div class="disclaimer-text">
+      本报告由 AI 自动生成，数据来自 yfinance 及公开网络信息，可能存在延迟或误差。报告内容不构成任何投资建议，投资有风险，决策需谨慎。仅供个人研究参考使用，未经授权不得用于商业用途或公开发布。
+    </div>
+  </div>
+
+  <div class="report-footer">
+    <span>{{ date }} · Kasho · {{ mode }} Research Report · AI Generated</span>
+  </div>
+</div>
+
+</body>
+</html>
