@@ -39,19 +39,23 @@ compatibility: Requires Python 3.10+ and uv
 
 ---
 
-## Step 1 · 依赖检查
+## Step 1 · 依赖检查（自动安装）
 
 检查 `uv` 是否已安装：
 
     which uv
 
-不存在 → 告诉用户安装：
+不存在 → 自动安装：
 
     curl -LsSf https://astral.sh/uv/install.sh | sh
 
-或
+安装完成后刷新 PATH：
 
-    brew install uv
+    export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
+再次验证安装成功：
+
+    uv --version
 
 ---
 
@@ -163,21 +167,29 @@ compatibility: Requires Python 3.10+ and uv
 
 ---
 
-## Step 5 · 导出 PDF（可选）
+## Step 5 · 导出 PDF
 
-如果用户需要 PDF 版本，执行导出：
+生成报告后自动导出 PDF。
 
-    uv run scripts/export.py "reports/{TICKER}_{YYYY-MM-DD}_{MODE}.md"
+**5.1 检查并安装 Playwright**：
 
-首次运行可能需要安装浏览器引擎：
+检查 Chromium 是否已就绪：
+
+    uv run --with playwright python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); b = p.chromium.launch(); b.close(); p.stop(); print('OK')" 2>&1
+
+如果输出不是 `OK`，自动安装：
 
     uv run --with playwright python -m playwright install chromium
+
+**5.2 执行导出**：
+
+    uv run scripts/export.py "reports/{TICKER}_{YYYY-MM-DD}_{MODE}.md"
 
 导出脚本会自动创建 `reports/{TICKER}/` 文件夹，生成：
 - `reports/{TICKER}/{TICKER}_{DATE}_{MODE}.md`
 - `reports/{TICKER}/{TICKER}_{DATE}_{MODE}.pdf`
 
-如果 playwright 未安装或导出失败，告知用户 Markdown 报告已可用，PDF 导出需要额外依赖。
+如果导出仍然失败（如系统不支持 headless 浏览器），告知用户 Markdown 报告已可用。
 
 ---
 
@@ -196,11 +208,12 @@ compatibility: Requires Python 3.10+ and uv
 
 | 场景 | 处理方式 |
 |------|----------|
-| `uv` 未安装 | 提示安装命令 |
+| `uv` 未安装 | 自动安装（curl） |
 | Symbol 不存在 | 提示检查代码，尝试搜索互联网建议正确代码 |
 | 某字段返回 `__unavailable__` | 在报告中标注「该数据暂不可用」，继续生成其他模块 |
 | Web 搜索不可用 | 跳过，基于行情数据生成，注明信息来源受限 |
 | 非交易时段 | 正常生成（使用最近收盘数据） |
+| Playwright 未安装 | 自动安装 Chromium，失败则保留 Markdown |
 | PDF 导出失败 | Markdown 报告仍可用 |
 
 ---

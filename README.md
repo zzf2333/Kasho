@@ -27,20 +27,11 @@ npx skills add SaoNian/Kasho
 ## 前置要求
 
 - **Python 3.10+**
-- **[uv](https://docs.astral.sh/uv/)**（推荐，脚本通过 PEP 723 内联依赖自动安装 yfinance）
 
-```bash
-# 安装 uv
-curl -LsSf https://astral.sh/uv/install.sh | sh
-# 或
-brew install uv
-```
-
-- **PDF 导出**（可选）：需要 playwright + chromium
-
-```bash
-uv run --with playwright python -m playwright install chromium
-```
+其他依赖全部自动安装：
+- **uv** — 未检测到时自动通过 curl 安装
+- **yfinance** — 通过 PEP 723 内联依赖，`uv run` 时自动安装
+- **Playwright + Chromium** — PDF 导出时自动检测并安装
 
 ## 数据覆盖
 
