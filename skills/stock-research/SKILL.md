@@ -97,7 +97,7 @@ compatibility: Requires Python 3.10+ and uv
 - 美股数据最完整（行情/财报/分析师/机构持仓均可用）
 - 港股数据较完整（分析师数据较少）
 - A 股数据有限（分析师共识、机构持仓几乎不可用）
-- 所有市场的资金流数据（capital/capital_flow）不可用
+- 资金流数据（capital/capital_flow）：A 股可用（via AKShare），美股/港股不可用
 - 数据不可用的模块标注「数据暂不可用」，不编造
 
 ### 3B · Web 搜索

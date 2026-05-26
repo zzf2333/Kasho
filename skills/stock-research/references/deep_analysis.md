@@ -25,7 +25,7 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 - 美股数据最完整（行情/财报/分析师/机构持仓均可用）
 - 港股数据较完整（分析师数据较少）
 - A 股数据有限（分析师共识、机构持仓几乎不可用，估值指标部分缺失）
-- 资金流数据（capital/capital_flow）不可用，模块十一主要依赖 WEB-5 + holders 数据
+- 资金流数据（capital/capital_flow）：A 股可用（via AKShare，含大单/中单/小单分布），美股/港股不可用，模块十一依赖 WEB-5 + holders 数据补充
 - 数据不可用的模块标注「数据暂不可用」，不编造
 
 ---
@@ -332,7 +332,7 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 - insider（内部人交易，来自 yfinance）
 - WEB-5（机构持仓与做空数据）
 
-注意：capital（资金分布）和 capital_flow（资金流向）在 yfinance 数据源下不可用。
+注意：capital（资金分布）和 capital_flow（资金流向）：A 股通过 AKShare 提供（大单/中单/小单净流入分布），美股和港股不可用。
 
 ### 生成规则
 
@@ -344,7 +344,7 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 
 **交易结构表**：
 - Short Interest：从 WEB-5 提取
-- 大单/中单/小单分布：数据暂不可用（yfinance 不提供资金流数据）
+- 大单/中单/小单分布：A 股可用（从 capital/capital_flow 提取），美股/港股暂不可用
 
 - holders/insider 不可用时依赖 WEB-5，都不可用时标注「数据暂不可用」
 

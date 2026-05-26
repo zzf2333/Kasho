@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["yfinance>=0.2.40"]
+# dependencies = ["yfinance>=0.2.40", "akshare"]
 # ///
 """yfinance 数据采集 + 字段提取。
 
@@ -23,8 +23,8 @@
 | institution_rating | recommendations | 评级分布/目标价 |
 | news | ticker.news | 近 10 条新闻标题 |
 | financial_all | Deep · 三大报表 | 近 4 期三表（列式表达）|
-| capital | N/A | yfinance 不可用 |
-| capital_flow | N/A | yfinance 不可用 |
+| capital | AKShare (A股) | 最新日资金流分布（大单/中单/小单），美股港股不可用 |
+| capital_flow | AKShare (A股) | 近 20 日资金流向明细，美股港股不可用 |
 | dividend | Deep · ticker.dividends | 近 12 次分红记录 |
 | rating_detail | Deep · upgrades_downgrades | 评级变动摘要 |
 | holders | Deep · major/institutional | 机构持仓 |
@@ -57,6 +57,16 @@ def to_yfinance_symbol(symbol: str) -> str:
     if market == "SZ":
         return code + ".SZ"
     return symbol
+
+
+def _is_a_share(yf_symbol: str) -> bool:
+    return yf_symbol.endswith(".SS") or yf_symbol.endswith(".SZ")
+
+
+def _to_akshare_params(yf_symbol: str) -> tuple:
+    code, suffix = yf_symbol.rsplit(".", 1)
+    market = "sh" if suffix == "SS" else "sz"
+    return code, market
 
 
 def _safe_float(v):
@@ -100,6 +110,7 @@ def extract_quote(info):
     prev = _safe_float(info.get("previousClose")) or _safe_float(info.get("regularMarketPreviousClose"))
     change_val = round(last - prev, 4) if last and prev else None
     change_pct = _pct(last, prev)
+    volume = _safe_float(info.get("volume")) or _safe_float(info.get("regularMarketVolume"))
 
     out = {
         "last": last,
@@ -109,8 +120,8 @@ def extract_quote(info):
         "high": _safe_float(info.get("dayHigh")) or _safe_float(info.get("regularMarketDayHigh")),
         "low": _safe_float(info.get("dayLow")) or _safe_float(info.get("regularMarketDayLow")),
         "open": _safe_float(info.get("open")) or _safe_float(info.get("regularMarketOpen")),
-        "volume": _safe_float(info.get("volume")) or _safe_float(info.get("regularMarketVolume")),
-        "turnover": None,
+        "volume": volume,
+        "turnover": round(last * volume, 2) if last and volume else None,
         "status": "NORMAL",
     }
 
@@ -152,25 +163,34 @@ def extract_static(info):
     }
 
 
-def extract_calc_index(info):
+def extract_calc_index(info, ticker):
     last = _safe_float(info.get("currentPrice")) or _safe_float(info.get("regularMarketPrice"))
     prev_close = _safe_float(info.get("previousClose"))
     change_rate = _pct(last, prev_close)
 
-    fifty_two_low = _safe_float(info.get("fiftyTwoWeekLow"))
+    vol = _safe_float(info.get("volume")) or _safe_float(info.get("regularMarketVolume"))
+    shares_out = _safe_float(info.get("sharesOutstanding"))
+    turnover_rate = round(vol / shares_out * 100, 4) if vol and shares_out and shares_out > 0 else None
+
     ytd_change = None
-    if last and fifty_two_low and fifty_two_low > 0:
-        ytd_val = _safe_float(info.get("ytdReturn"))
-        if ytd_val is not None:
-            ytd_change = round(ytd_val * 100, 2)
+    try:
+        import datetime as _dt
+        year_start = _dt.date(_dt.date.today().year, 1, 1)
+        ytd_hist = ticker.history(start=year_start.isoformat())
+        if ytd_hist is not None and not ytd_hist.empty:
+            first_close = _safe_float(ytd_hist["Close"].iloc[0])
+            if last and first_close and first_close > 0:
+                ytd_change = round((last - first_close) / first_close * 100, 2)
+    except Exception:
+        pass
 
     return {
         "pe": _safe_float(info.get("trailingPE")),
         "pb": _safe_float(info.get("priceToBook")),
         "dps_rate": _safe_float(info.get("dividendYield")),
-        "turnover_rate": None,
+        "turnover_rate": turnover_rate,
         "mktcap": _safe_float(info.get("marketCap")),
-        "vol": _safe_float(info.get("volume")) or _safe_float(info.get("regularMarketVolume")),
+        "vol": vol,
         "change_rate": change_rate,
         "ytd_change_rate": ytd_change,
     }
@@ -278,7 +298,20 @@ def extract_valuation(info, ticker, period="1y"):
     if "pb" not in out and pb is not None:
         out["pb"] = {"desc": f"当前 {pb:.1f}", "high": None, "low": None}
 
-    if ps is not None:
+    if hist is not None and not hist.empty and revenue_ps and revenue_ps > 0 and ps is not None:
+        ps_series = [_safe_float(p / revenue_ps) for p in hist["Close"] if _safe_float(p) is not None]
+        ps_series = [v for v in ps_series if v is not None and v > 0]
+        if ps_series:
+            pct = _percentile_rank(ps, ps_series)
+            out["ps"] = {
+                "desc": f"当前 {ps:.1f}，{period} 分位 {pct:.0f}%" if pct is not None else f"当前 {ps:.1f}",
+                "high": round(max(ps_series), 2),
+                "low": round(min(ps_series), 2),
+            }
+            if period != "1y":
+                import statistics
+                out["ps"]["median"] = round(statistics.median(ps_series), 2)
+    if "ps" not in out and ps is not None:
         out["ps"] = {"desc": f"当前 {ps:.1f}", "high": None, "low": None}
 
     return out if out else None
@@ -515,14 +548,33 @@ def extract_rating_detail(ticker):
         entries.append(entry)
     out["recent_changes"] = entries
 
-    upgrades = sum(1 for e in entries if e.get("action") in ("up", "upgrade", "Upgrade", "Up"))
-    downgrades = sum(1 for e in entries if e.get("action") in ("down", "downgrade", "Downgrade", "Down"))
-    initiations = sum(1 for e in entries if e.get("action") in ("init", "initiated", "Initiated", "Init"))
+    _UP = ("up", "upgrade", "Upgrade", "Up")
+    _DOWN = ("down", "downgrade", "Downgrade", "Down")
+    _INIT = ("init", "initiated", "Initiated", "Init")
+    upgrades = sum(1 for e in entries if e.get("action") in _UP)
+    downgrades = sum(1 for e in entries if e.get("action") in _DOWN)
+    initiations = sum(1 for e in entries if e.get("action") in _INIT)
     out["summary"] = {
         "total": len(entries),
         "upgrades": upgrades,
         "downgrades": downgrades,
         "initiations": initiations,
+    }
+
+    def _count_window(days):
+        cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
+        w = [e for e in entries if e.get("date") and e["date"] >= cutoff]
+        return {
+            "total": len(w),
+            "upgrades": sum(1 for e in w if e.get("action") in _UP),
+            "downgrades": sum(1 for e in w if e.get("action") in _DOWN),
+        }
+
+    t30 = _count_window(30)
+    out["trend"] = {
+        "30d": t30,
+        "90d": _count_window(90),
+        "sentiment": "improving" if t30["upgrades"] > t30["downgrades"] else "deteriorating" if t30["downgrades"] > t30["upgrades"] else "stable",
     }
 
     return out
@@ -595,6 +647,54 @@ def extract_insider(ticker):
     return items if items else None
 
 
+def extract_capital_akshare(yf_symbol: str):
+    if not _is_a_share(yf_symbol):
+        return None
+    try:
+        import akshare as ak
+    except ImportError:
+        return None
+    try:
+        code, market = _to_akshare_params(yf_symbol)
+        df = ak.stock_individual_fund_flow(stock=code, market=market)
+    except Exception:
+        return None
+    if df is None or df.empty:
+        return None
+
+    _COL_MAP = {
+        "主力净流入-净额": "main_net_inflow",
+        "主力净流入-净占比": "main_net_inflow_pct",
+        "超大单净流入-净额": "super_large_net_inflow",
+        "超大单净流入-净占比": "super_large_net_inflow_pct",
+        "大单净流入-净额": "large_net_inflow",
+        "大单净流入-净占比": "large_net_inflow_pct",
+        "中单净流入-净额": "medium_net_inflow",
+        "中单净流入-净占比": "medium_net_inflow_pct",
+        "小单净流入-净额": "small_net_inflow",
+        "小单净流入-净占比": "small_net_inflow_pct",
+    }
+
+    def _row_to_dict(row):
+        d = {}
+        date_val = row.get("日期")
+        d["date"] = date_val.strftime("%Y-%m-%d") if hasattr(date_val, "strftime") else str(date_val)
+        d["close"] = _safe_float(row.get("收盘价"))
+        d["change_pct"] = _safe_float(row.get("涨跌幅"))
+        for cn_col, en_key in _COL_MAP.items():
+            d[en_key] = _safe_float(row.get(cn_col))
+        return d
+
+    rows = []
+    for _, row in df.tail(20).iloc[::-1].iterrows():
+        rows.append(_row_to_dict(row))
+
+    if not rows:
+        return None
+
+    return {"capital": rows[0], "capital_flow": rows}
+
+
 # ── 主流程 ────────────────────────────────────────────────
 
 def collect(symbol: str, mode: str) -> dict:
@@ -614,7 +714,7 @@ def collect(symbol: str, mode: str) -> dict:
 
     out["quote"] = extract_quote(info) or "__unavailable__"
     out["static"] = extract_static(info) or "__unavailable__"
-    out["calc_index"] = extract_calc_index(info) or "__unavailable__"
+    out["calc_index"] = extract_calc_index(info, ticker) or "__unavailable__"
     out["financial_latest"] = extract_financial_latest(ticker) or "__unavailable__"
     out["valuation"] = extract_valuation(info, ticker, period="1y") or "__unavailable__"
     out["valuation_5y"] = extract_valuation(info, ticker, period="5y") or "__unavailable__"
@@ -625,8 +725,9 @@ def collect(symbol: str, mode: str) -> dict:
 
     if mode == "deep":
         out["financial_all"] = extract_financial_all(ticker) or "__unavailable__"
-        out["capital"] = "__unavailable__"
-        out["capital_flow"] = "__unavailable__"
+        _ak_data = extract_capital_akshare(yf_symbol)
+        out["capital"] = _ak_data["capital"] if _ak_data else "__unavailable__"
+        out["capital_flow"] = _ak_data["capital_flow"] if _ak_data else "__unavailable__"
         out["dividend"] = extract_dividend(ticker) or "__unavailable__"
         out["rating_detail"] = extract_rating_detail(ticker) or "__unavailable__"
         out["holders"] = extract_holders(ticker) or "__unavailable__"
