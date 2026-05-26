@@ -61,7 +61,7 @@ skills/stock-research/
 ├── SKILL.md               # 编排入口
 ├── scripts/
 │   ├── extract.py         # yfinance + AKShare 数据采集
-│   └── export.py          # MD→PDF 导出（可选）
+│   └── export.py          # MD→PDF 导出
 ├── references/
 │   ├── focus_analysis.md   # 7 模块分析指令
 │   ├── deep_analysis.md    # 16 模块分析指令
