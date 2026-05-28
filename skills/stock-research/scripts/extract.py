@@ -3,30 +3,48 @@
 # requires-python = ">=3.10"
 # dependencies = ["yfinance>=0.2.40", "akshare"]
 # ///
-"""yfinance 数据采集 + 字段提取。
+"""股票数据采集 — Finviz 为主 + yfinance/AKShare 补充。
 
-将 yfinance API 的输出精简为一个紧凑 JSON，只保留研报生成所需的字段。
-输出字段名与原 Longbridge CLI 版本保持一致，确保分析 prompts 无需修改。
+美股：Finviz 单页采集（70+ 指标 / 机构持仓 / 内部人交易 / 评级 / 新闻 / 异动原因），
+      deep 模式追加 yfinance 完整财务报表（IS/BS/CF）。
+非美股：yfinance 为主 + AKShare A 股资金流。
 
-# 字段说明
+# 美股输出字段（_source: "finviz"）
+
+| 字段 | 来源 | 内容 |
+|------|------|------|
+| company | Finviz header | 公司名/行业/Sector/交易所/简介 |
+| snapshot | Finviz snapshot table | 70+ 预计算指标（PE/PB/市值/EPS/Margins/Short/SMA…） |
+| financials | Finviz fa-init-data | 年度+季度 EPS/Revenue/Shares 历史 |
+| earnings_history | Finviz chart events | 近 4 季 EPS/Revenue actual vs estimate |
+| ratings | Finviz ratings table | 分析师评级变动 |
+| news | Finviz news table | 近期新闻标题+来源 |
+| why_moving | Finviz why-stock-moving | AI 异动原因摘要 |
+| peers | Finviz peers section | 同行公司列表+市值 |
+| etf_holders | Finviz held-by section | 持有该股的 ETF 列表 |
+| holders | Deep · Finviz institutional JSON | Top 机构+基金持仓比例 |
+| insider | Deep · Finviz insider table | 内部人交易明细 |
+| financial_all | Deep · yfinance 补充 | 近 4 期三大报表（IS/BS/CF） |
+
+# 非美股输出字段（_source: "yfinance"，与改造前一致）
 
 | 字段 | 来源 | 内容 |
 |------|------|------|
 | quote | ticker.info | 最新价/涨跌/成交量 |
 | static | ticker.info | 公司名/交易所/EPS/BPS/总股本 |
 | calc_index | ticker.info | PE/PB/市值/换手率/YTD涨跌 |
-| financial_latest | quarterly statements | 最新季报指标（营收/净利/ROE） |
-| valuation | info + history | 当前估值分位（PE/PB 的 desc/high/low） |
+| financial_latest | quarterly statements | 最新季报指标 |
+| valuation | info + history | 当前估值分位 |
 | valuation_5y | info + 5y history | 5 年估值区间 |
 | forecast_eps | earnings_estimate | 未来 EPS 预测 |
-| consensus | estimate + trend | 已发布/未发布 EPS/Revenue 预测 |
+| consensus | estimate + trend | EPS/Revenue 预测 |
 | institution_rating | recommendations | 评级分布/目标价 |
 | news | ticker.news | 近 10 条新闻标题 |
-| financial_all | Deep · 三大报表 | 近 4 期三表（列式表达）|
-| capital | AKShare (A股) | 最新日资金流分布（大单/中单/小单），美股港股不可用 |
-| capital_flow | AKShare (A股) | 近 20 日资金流向明细，美股港股不可用 |
-| dividend | Deep · ticker.dividends | 近 12 次分红记录 |
-| rating_detail | Deep · upgrades_downgrades | 评级变动摘要 |
+| financial_all | Deep · 三大报表 | 近 4 期三表 |
+| capital | AKShare (A股) | 资金流分布 |
+| capital_flow | AKShare (A股) | 近 20 日资金流向 |
+| dividend | Deep · ticker.dividends | 近 12 次分红 |
+| rating_detail | Deep · upgrades_downgrades | 评级变动 |
 | holders | Deep · major/institutional | 机构持仓 |
 | insider | Deep · insider_transactions | 内部人交易 |
 
@@ -37,36 +55,17 @@
 
 import argparse
 import json
+import re
 import sys
+import urllib.request
 from datetime import datetime, timedelta
-
-import yfinance as yf
-
-
-def to_yfinance_symbol(symbol: str) -> str:
-    if "." not in symbol:
-        return symbol
-    code, market = symbol.rsplit(".", 1)
-    market = market.upper()
-    if market == "US":
-        return code
-    if market == "HK":
-        return code.zfill(4) + ".HK"
-    if market in ("SH", "SS"):
-        return code + ".SS"
-    if market == "SZ":
-        return code + ".SZ"
-    return symbol
+from html import unescape
 
 
-def _is_a_share(yf_symbol: str) -> bool:
-    return yf_symbol.endswith(".SS") or yf_symbol.endswith(".SZ")
+# ── 工具函数 ─────────────────────────────────────────────
 
-
-def _to_akshare_params(yf_symbol: str) -> tuple:
-    code, suffix = yf_symbol.rsplit(".", 1)
-    market = "sh" if suffix == "SS" else "sz"
-    return code, market
+def _strip_tags(s):
+    return unescape(re.sub(r"<[^>]+>", "", s)).strip()
 
 
 def _safe_float(v):
@@ -103,7 +102,336 @@ def _percentile_rank(value, series):
     return round(below / len(series) * 100, 1)
 
 
-# ── 提取函数 ──────────────────────────────────────────────
+def _is_us_stock(symbol):
+    if "." not in symbol:
+        return True
+    _, suffix = symbol.rsplit(".", 1)
+    return suffix.upper() == "US"
+
+
+def to_yfinance_symbol(symbol):
+    if "." not in symbol:
+        return symbol
+    code, market = symbol.rsplit(".", 1)
+    market = market.upper()
+    if market == "US":
+        return code
+    if market == "HK":
+        return code.zfill(4) + ".HK"
+    if market in ("SH", "SS"):
+        return code + ".SS"
+    if market == "SZ":
+        return code + ".SZ"
+    return symbol
+
+
+# ══════════════════════════════════════════════════════════
+#  Finviz 数据采集（美股）
+# ══════════════════════════════════════════════════════════
+
+_FINVIZ_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def _fetch_finviz(ticker):
+    url = f"https://finviz.com/stock?t={ticker}"
+    req = urllib.request.Request(url, headers={"User-Agent": _FINVIZ_UA})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.read().decode("utf-8", errors="replace")
+    except Exception as e:
+        print(f"Finviz 获取失败: {e}", file=sys.stderr)
+        return None
+
+
+# ── Finviz 解析 ──────────────────────────────────────────
+
+def _fv_parse_header(html):
+    info = {}
+    m = re.search(
+        r'quote-header_ticker-wrapper_company[^>]*>.*?>\s*(.+?)\s*</a>',
+        html, re.DOTALL,
+    )
+    if m:
+        info["name"] = _strip_tags(m.group(1))
+
+    for m in re.finditer(
+        r'<a href="screener\?v=111&f=(\w+)"[^>]*>([^<]+)</a>', html,
+    ):
+        param, text = m.group(1), m.group(2).strip()
+        if param.startswith("sec_"):
+            info["sector"] = text
+        elif param.startswith("ind_"):
+            info["industry"] = text
+        elif param.startswith("geo_"):
+            info["country"] = text
+        elif param.startswith("cap_"):
+            info["cap_size"] = text
+        elif param.startswith("exch_"):
+            info["exchange"] = text
+    return info
+
+
+def _fv_parse_snapshot(html):
+    snapshot = {}
+    labels = re.findall(r'<div class="snapshot-td-label">(.*?)</div>', html)
+    contents = re.findall(r'<div class="snapshot-td-content">(.*?)</div>', html)
+    for raw_l, raw_c in zip(labels, contents):
+        label = _strip_tags(raw_l)
+        value = _strip_tags(raw_c)
+        if label:
+            snapshot[label] = value
+    return snapshot
+
+
+def _fv_parse_json(html, script_id):
+    pat = rf'<script id="{re.escape(script_id)}" type="application/json">(.*?)</script>'
+    m = re.search(pat, html, re.DOTALL)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return None
+
+
+def _fv_parse_chart_data(html):
+    m = re.search(
+        r'var data = (\{"version":\d+,"ticker":"[A-Z]+".*?\});\s',
+        html, re.DOTALL,
+    )
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return None
+
+
+def _fv_parse_ratings(html):
+    ratings = []
+    table_m = re.search(r'class="js-table-ratings.*?</table>', html, re.DOTALL)
+    if not table_m:
+        return ratings
+    for row_m in re.finditer(
+        r'<tr class="styled-row[^"]*"[^>]*>(.*?)</tr>',
+        table_m.group(), re.DOTALL,
+    ):
+        cells = re.findall(r'<td[^>]*>(.*?)</td>', row_m.group(1), re.DOTALL)
+        if len(cells) >= 5:
+            ratings.append({
+                "date": _strip_tags(cells[0]),
+                "action": _strip_tags(cells[1]),
+                "analyst": _strip_tags(cells[2]),
+                "rating": _strip_tags(cells[3]),
+                "target": _strip_tags(cells[4]),
+            })
+    return ratings
+
+
+def _fv_parse_insider(html):
+    insiders = []
+    for m in re.finditer(
+        r'<tr class="fv-insider-row[^"]*"[^>]*>(.*?)</tr>', html, re.DOTALL,
+    ):
+        cells = re.findall(r'<td[^>]*>(.*?)</td>', m.group(1), re.DOTALL)
+        if len(cells) >= 8:
+            insiders.append({
+                "name": _strip_tags(cells[0]),
+                "position": _strip_tags(cells[1]),
+                "date": _strip_tags(cells[2]),
+                "type": _strip_tags(cells[3]),
+                "price": _strip_tags(cells[4]),
+                "shares": _strip_tags(cells[5]),
+                "value": _strip_tags(cells[6]),
+                "total_shares": _strip_tags(cells[7]),
+            })
+    return insiders
+
+
+def _fv_parse_news(html):
+    news_m = re.search(r'id="news-table"(.*?)</table>', html, re.DOTALL)
+    if not news_m:
+        return []
+    items = []
+    for m in re.finditer(
+        r"trackAndOpenNews\(event,\s*'([^']*)',\s*'[^']*'\).*?"
+        r'class="tab-link-news"[^>]*>\s*(.*?)\s*</a>',
+        news_m.group(1), re.DOTALL,
+    ):
+        title = _strip_tags(m.group(2))
+        if title:
+            items.append({"title": title, "source": m.group(1)})
+    return items[:20]
+
+
+def _fv_parse_profile(html):
+    m = re.search(r'class="quote_profile-bio">(.*?)</div>', html, re.DOTALL)
+    return _strip_tags(m.group(1)) if m else ""
+
+
+def _fv_parse_peers(html):
+    peers = []
+    section = re.search(r">Peers</a>:(.*?)(?:</div>|&nbsp;)", html, re.DOTALL)
+    if not section:
+        return peers
+    for m in re.finditer(
+        r'data-boxover-ticker="(\w+)"\s+'
+        r'data-boxover-company="([^"]+)"\s+'
+        r'data-boxover-industry="([^"]+)"\s+'
+        r'data-boxover-country="([^"]+)"\s+'
+        r'data-boxover-value="([^"]+)"',
+        section.group(1),
+    ):
+        peers.append({
+            "ticker": m.group(1),
+            "company": unescape(m.group(2)),
+            "industry": m.group(3),
+            "market_cap": m.group(5),
+        })
+    return peers
+
+
+def _fv_parse_etf_holders(html):
+    etfs = []
+    section = re.search(r">Held by</a>:(.*?)</div>", html, re.DOTALL)
+    if not section:
+        return etfs
+    for m in re.finditer(
+        r'data-boxover-ticker="(\w+)"\s+'
+        r'data-boxover-company="([^"]+)"[^>]*\s+'
+        r'data-boxover-industry="[^"]*"\s+'
+        r'data-boxover-country="[^"]*"\s+'
+        r'data-boxover-value="([^"]+)"',
+        section.group(1),
+    ):
+        etfs.append({
+            "ticker": m.group(1),
+            "name": unescape(m.group(2)),
+            "aum": m.group(3),
+        })
+    return etfs
+
+
+# ── Finviz 格式化 ────────────────────────────────────────
+
+def _fv_fmt_financials(fa_data):
+    if not fa_data:
+        return None
+    result = {}
+    for period_type in ("annual", "quarterly"):
+        vals = fa_data.get(period_type, {}).get("values", [])
+        prefix = "a" if period_type == "annual" else "q"
+        names = ["eps", "revenue", "shares"]
+        for i, name in enumerate(names):
+            if i < len(vals):
+                result[f"{prefix}_{name}"] = vals[i]
+    return result if result else None
+
+
+def _fv_fmt_earnings(chart_data):
+    if not chart_data:
+        return None
+    earnings = []
+    for e in chart_data.get("chartEvents", []):
+        if e.get("eventType") == "chartEvent/earnings":
+            item = {}
+            for k in ("fiscalPeriod", "epsActual", "epsEstimate",
+                       "epsReportedActual", "salesActual", "salesEstimate"):
+                if e.get(k) is not None:
+                    item[k] = e[k]
+            if item:
+                earnings.append(item)
+    return earnings if earnings else None
+
+
+def _fv_fmt_why_moving(wm_data):
+    wm = wm_data.get("whyMoving") if wm_data else None
+    if not wm:
+        return None
+    return {
+        "headline": wm.get("headline"),
+        "summary": wm.get("summary"),
+        "sentiment": wm.get("sentiment"),
+    }
+
+
+def _fv_fmt_holders(inst_data):
+    if not inst_data:
+        return None
+    result = {}
+    for src_key, out_key in [("managersOwnership", "managers"),
+                              ("fundsOwnership", "funds")]:
+        items = inst_data.get(src_key, [])
+        if items:
+            result[out_key] = [
+                {"name": i["name"], "pct": round(i["percOwnership"], 2)}
+                for i in items
+            ]
+    return result if result else None
+
+
+# ── Finviz 主采集 ─────────────────────────────────────────
+
+def _finviz_collect(ticker, mode):
+    html = _fetch_finviz(ticker)
+    if html is None:
+        print("Finviz 不可用，回退到 yfinance", file=sys.stderr)
+        return _yfinance_collect(ticker, mode)
+
+    if 'class="snapshot-td-label"' not in html:
+        print("Finviz 页面无效，回退到 yfinance", file=sys.stderr)
+        return _yfinance_collect(ticker, mode)
+
+    out = {"_symbol": ticker, "_mode": mode, "_source": "finviz"}
+
+    out["company"] = _fv_parse_header(html)
+    out["company"]["description"] = _fv_parse_profile(html)
+
+    out["snapshot"] = _fv_parse_snapshot(html)
+
+    fa = _fv_parse_json(html, "fa-init-data-0")
+    out["financials"] = _fv_fmt_financials(fa) or "__unavailable__"
+
+    chart = _fv_parse_chart_data(html)
+    out["earnings_history"] = _fv_fmt_earnings(chart) or "__unavailable__"
+
+    out["ratings"] = _fv_parse_ratings(html) or "__unavailable__"
+    out["news"] = _fv_parse_news(html) or "__unavailable__"
+
+    wm = _fv_parse_json(html, "why-stock-moving-init-data-0")
+    out["why_moving"] = _fv_fmt_why_moving(wm) or "__unavailable__"
+
+    out["peers"] = _fv_parse_peers(html) or "__unavailable__"
+    out["etf_holders"] = _fv_parse_etf_holders(html) or "__unavailable__"
+
+    if mode == "deep":
+        inst = _fv_parse_json(html, "institutional-ownership-init-data-0")
+        out["holders"] = _fv_fmt_holders(inst) or "__unavailable__"
+        out["insider"] = _fv_parse_insider(html) or "__unavailable__"
+        out["financial_all"] = _yf_financial_all(ticker) or "__unavailable__"
+
+    return out
+
+
+# ══════════════════════════════════════════════════════════
+#  yfinance 数据采集（非美股 & deep 模式补充）
+# ══════════════════════════════════════════════════════════
+
+def _is_a_share(yf_symbol):
+    return yf_symbol.endswith(".SS") or yf_symbol.endswith(".SZ")
+
+
+def _to_akshare_params(yf_symbol):
+    code, suffix = yf_symbol.rsplit(".", 1)
+    market = "sh" if suffix == "SS" else "sz"
+    return code, market
+
+
+# ── yfinance 提取函数 ────────────────────────────────────
 
 def extract_quote(info):
     last = _safe_float(info.get("currentPrice")) or _safe_float(info.get("regularMarketPrice"))
@@ -468,7 +796,6 @@ def extract_financial_all(ticker):
     }
 
     out = {}
-    field_names = {}
 
     for sheet_key, (annual_attr, quarterly_attr) in sheets_config.items():
         try:
@@ -496,12 +823,9 @@ def extract_financial_all(ticker):
         for field in df.index:
             vals = [_safe_val(df.loc[field, col]) for col in df.columns]
             sheet_obj[field] = vals
-            field_names[field] = field
 
         out[sheet_key] = sheet_obj
 
-    if field_names:
-        out["_field_names"] = field_names
     return out if out else None
 
 
@@ -647,7 +971,7 @@ def extract_insider(ticker):
     return items if items else None
 
 
-def extract_capital_akshare(yf_symbol: str):
+def extract_capital_akshare(yf_symbol):
     if not _is_a_share(yf_symbol):
         return None
     try:
@@ -695,9 +1019,23 @@ def extract_capital_akshare(yf_symbol: str):
     return {"capital": rows[0], "capital_flow": rows}
 
 
-# ── 主流程 ────────────────────────────────────────────────
+# ── yfinance 完整财务报表（美股 deep 补充）────────────────
 
-def collect(symbol: str, mode: str) -> dict:
+def _yf_financial_all(symbol):
+    try:
+        import yfinance as yf
+    except ImportError:
+        return None
+
+    ticker = yf.Ticker(symbol)
+    return extract_financial_all(ticker)
+
+
+# ── yfinance 完整采集（非美股）────────────────────────────
+
+def _yfinance_collect(symbol, mode):
+    import yfinance as yf
+
     yf_symbol = to_yfinance_symbol(symbol)
     ticker = yf.Ticker(yf_symbol)
 
@@ -710,7 +1048,7 @@ def collect(symbol: str, mode: str) -> dict:
         print(f"错误：无法获取 {symbol} ({yf_symbol}) 的数据", file=sys.stderr)
         sys.exit(1)
 
-    out = {"_symbol": symbol, "_yf_symbol": yf_symbol, "_mode": mode}
+    out = {"_symbol": symbol, "_yf_symbol": yf_symbol, "_mode": mode, "_source": "yfinance"}
 
     out["quote"] = extract_quote(info) or "__unavailable__"
     out["static"] = extract_static(info) or "__unavailable__"
@@ -736,8 +1074,19 @@ def collect(symbol: str, mode: str) -> dict:
     return out
 
 
+# ══════════════════════════════════════════════════════════
+#  主流程
+# ══════════════════════════════════════════════════════════
+
+def collect(symbol, mode):
+    if _is_us_stock(symbol):
+        ticker = symbol.replace(".US", "").upper() if ".US" in symbol.upper() else symbol.upper()
+        return _finviz_collect(ticker, mode)
+    return _yfinance_collect(symbol, mode)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="yfinance 数据采集+提取")
+    parser = argparse.ArgumentParser(description="股票数据采集（Finviz + yfinance）")
     parser.add_argument("symbol", help="股票代码，如 TSLA、TSLA.US、0700.HK、600519.SS")
     parser.add_argument("--mode", choices=["deep", "focus"], default="deep")
     args = parser.parse_args()

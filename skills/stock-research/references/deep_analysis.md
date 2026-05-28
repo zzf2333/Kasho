@@ -6,7 +6,47 @@
 
 ## 数据源说明
 
-行情数据来自 yfinance（JSON 格式，字段含义参见 extract.py docstring）。
+数据 JSON 中 `_source` 字段标识数据来源。两种格式：
+
+### 美股（`_source: "finviz"`）
+
+Finviz 单页采集，结构紧凑：
+
+| 字段 | 内容 | 用途 |
+|------|------|------|
+| company | 公司名/Sector/Industry/Exchange/简介 | 头部信息、模块一 |
+| snapshot | 82 项预计算指标（PE/PB/PS/EV/Margins/Short/SMA/Performance 等） | 几乎所有分析模块 |
+| financials | 年度+季度 EPS/Revenue/Shares 历史 | 模块八、九 |
+| earnings_history | 近 4 季 EPS/Revenue actual vs estimate | 模块十 |
+| ratings | 分析师评级变动（日期/机构/评级/目标价） | 模块一、十 |
+| news | 近期新闻标题+来源 | 模块十 |
+| why_moving | AI 生成的异动原因摘要 | 模块十 |
+| peers | 同行公司（ticker/行业/市值） | 模块一、九 |
+| etf_holders | 持有该股的 ETF（ticker/AUM） | 模块十一 |
+| holders | Top 10 基金管理人 + Top 10 基金持仓比例 | 模块十一 |
+| insider | 内部人交易明细（人名/职位/日期/类型/价格/数量/总值） | 模块十一 |
+| financial_all | 近 4 期三大报表 IS/BS/CF（yfinance 补充） | 模块六、七、八 |
+
+**snapshot 常用字段速查**：
+- 估值：P/E, Forward P/E, PEG, P/S, P/B, P/C, P/FCF, EV/EBITDA, EV/Sales
+- 市值：Market Cap, Enterprise Value
+- 盈利：EPS (ttm), EPS next Y, EPS next Q, EPS this Y, EPS next 5Y, EPS past 3/5Y, EPS Y/Y TTM, EPS Q/Q, Income, Sales, EPS/Sales Surpr.
+- 增长：Sales past 3/5Y, Sales Y/Y TTM, Sales Q/Q
+- 利润率：Gross Margin, Oper. Margin, Profit Margin
+- 回报率：ROA, ROE, ROIC
+- 资产负债：Book/sh, Cash/sh, Debt/Eq, LT Debt/Eq, Quick Ratio, Current Ratio
+- 持仓：Insider Own, Insider Trans, Inst Own, Inst Trans
+- 做空：Short Float, Short Ratio, Short Interest
+- 技术面：SMA20, SMA50, SMA200, RSI (14), ATR (14), Beta, Volatility, Rel Volume
+- 表现：Perf Week/Month/Quarter/Half Y/YTD/Year/3Y/5Y/10Y
+- 其他：Shs Outstand, Shs Float, Avg Volume, Volume, Price, Change, Prev Close, 52W High, 52W Low, Employees, IPO, Recom, Target Price, Dividend TTM, Payout, Earnings
+
+### 非美股（`_source: "yfinance"`）
+
+字段结构与旧版一致（quote/static/calc_index/valuation/forecast_eps/consensus/institution_rating/news + deep 追加 financial_all/holders/insider/rating_detail/dividend/capital/capital_flow）。
+
+### Web 数据
+
 Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关键事实和数据。
 直接引用 WEB 节中的数据，无需从原始搜索结果中再次提取。
 
@@ -22,10 +62,9 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 
 ### 数据覆盖提示
 
-- 美股数据最完整（行情/财报/分析师/机构持仓均可用）
-- 港股数据较完整（分析师数据较少）
-- A 股数据有限（分析师共识、机构持仓几乎不可用，估值指标部分缺失）
-- 资金流数据（capital/capital_flow）：A 股可用（via AKShare，含大单/中单/小单分布），美股/港股不可用，模块十一依赖 WEB-5 + holders 数据补充
+- 美股（Finviz）数据最完整：82 项指标 + 机构/基金持仓 + 内部人交易 + 评级 + 异动原因 + 同行/ETF
+- 港股（yfinance）数据较完整（分析师数据较少）
+- A 股（yfinance + AKShare）数据有限（分析师共识/机构持仓几乎不可用，资金流可用）
 - 数据不可用的模块标注「数据暂不可用」，不编造
 
 ---
@@ -40,17 +79,29 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 
 ## 头部信息
 
+**Finviz 数据（`_source: "finviz"`）**：
+
+| 字段 | 数据源 |
+|------|--------|
+| 公司名 | company → name |
+| 代码 | 输入 ticker |
+| 昵称 | 基于分析生成，遵循已读取模板中的昵称命名规则 |
+| 价格 | snapshot → Price |
+| 市值 | snapshot → Market Cap |
+| EV | snapshot → Enterprise Value |
+| 行业 | company → industry |
+| 日期 | 当日日期 |
+| 一句话结论 | 最后回填 |
+
+**yfinance 数据（`_source: "yfinance"`）**：
+
 | 字段 | 数据源 |
 |------|--------|
 | 公司名 | static → name |
-| 代码 | 输入 ticker |
-| 昵称 | 基于分析生成，遵循已读取模板中的昵称命名规则 |
 | 价格 | quote → last |
 | 市值 | calc_index → mktcap（$xxxB） |
 | EV | 市值 + 总负债 - 现金，从 financial_all BS 推算 |
 | 行业 | static → industry |
-| 日期 | 当日日期 |
-| 一句话结论 | 最后回填 |
 
 ---
 
@@ -86,7 +137,8 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 ## 模块一 · 公司定位与产业控制权
 
 ### 数据源
-- static, institution-rating, WEB-1（竞争格局）, WEB-4（TAM）
+- Finviz: company, snapshot, ratings, peers; yfinance: static, institution-rating
+- WEB-1（竞争格局）, WEB-4（TAM）
 
 ### 生成规则
 - 一句话定位：L3 产品层级 + 产业链位置
@@ -160,7 +212,9 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 ## 模块四 · 增长路径与第二曲线
 
 ### 数据源
-- forecast-eps, consensus, news, WEB-2（增长驱动）
+- Finviz: snapshot（EPS next Y/Q/5Y, Sales growth 等）, financials, earnings_history, news
+- yfinance: forecast-eps, consensus
+- WEB-2（增长驱动）
 
 ### 生成规则
 
@@ -279,8 +333,8 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 ## 模块九 · 估值框架
 
 ### 数据源
-- valuation（当前+同业对比）, valuation --history（历史分位）
-- calc-index（PE/PB）, forecast-eps, consensus
+- Finviz: snapshot（P/E, Forward P/E, PEG, P/S, P/B, P/FCF, EV/EBITDA, EV/Sales, 52W High/Low, SMA 距离, Recom, Target Price）, financials, peers
+- yfinance: valuation（历史分位）, forecast-eps, consensus
 
 ### 生成规则
 
@@ -303,7 +357,9 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 ## 模块十 · 市场定价与隐含假设
 
 ### 数据源
-- news, institution-rating, WEB-3（多空观点）
+- Finviz: news, why_moving（异动原因）, ratings, earnings_history（EPS/Sales surprise）
+- yfinance: institution-rating
+- WEB-3（多空观点）
 - 模块八（财务）、九（估值）的输出
 
 ### 生成规则
@@ -328,25 +384,24 @@ Web 数据以结构化格式提供（WEB-1 至 WEB-7），每节已预提取关�
 ## 模块十一 · 资金结构分析
 
 ### 数据源
-- holders（机构持仓，来自 yfinance）
-- insider（内部人交易，来自 yfinance）
-- WEB-5（机构持仓与做空数据）
-
-注意：capital（资金分布）和 capital_flow（资金流向）：A 股通过 AKShare 提供（大单/中单/小单净流入分布），美股和港股不可用。
+- Finviz（美股）: holders（Top 10 基金管理人+基金, 持仓百分比）, insider（内部人交易明细）, etf_holders（持有该股的 ETF）, snapshot（Insider Own/Trans, Inst Own/Trans, Short Float/Ratio/Interest）
+- yfinance（非美股）: holders（机构持仓）, insider（内部人交易）
+- A 股资金流：capital/capital_flow（AKShare，大单/中单/小单）
+- WEB-5（机构持仓与做空数据，补充）
 
 ### 生成规则
 
 **持仓结构表**：
-- 机构持仓比例：从 holders → major 提取（insiders_pct / institutions_pct）
-- Top 机构持仓：从 holders → top_institutions 提取前 10 大机构
-- 被动资金占比：从 WEB-5 的 ETF 持仓数据推断
-- 内部人交易：从 insider 数据或 WEB-5 提取
+- 机构持仓比例：Finviz snapshot → Inst Own / Insider Own；yfinance → holders.major
+- Top 机构持仓：Finviz holders → managers（基金管理人）+ funds（基金产品），含百分比
+- 被动资金占比：Finviz etf_holders 直接提供持有该股的 ETF 列表及 AUM
+- 内部人交易：Finviz insider 包含完整交易记录（人名/职位/日期/类型/价格/数量/总值/剩余持仓）
 
 **交易结构表**：
-- Short Interest：从 WEB-5 提取
+- Short Interest：Finviz snapshot → Short Float, Short Ratio, Short Interest（已包含）
 - 大单/中单/小单分布：A 股可用（从 capital/capital_flow 提取），美股/港股暂不可用
 
-- holders/insider 不可用时依赖 WEB-5，都不可用时标注「数据暂不可用」
+- Finviz 数据通常比 yfinance 更完整（基金级持仓、insider 明细含价格和剩余持仓）
 
 ---
 

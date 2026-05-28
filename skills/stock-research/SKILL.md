@@ -1,7 +1,7 @@
 ---
 name: stock-research
 description: >-
-  个股研报生成 — 基于 yfinance 行情数据 + Web 搜索生成买方视角研报。
+  个股研报生成 — 基于 Finviz/yfinance 行情数据 + Web 搜索生成买方视角研报。
   支持 focus（7模块精华版）和 deep（16模块完整研究，默认）两档。
   触发：stock-research TSLA、stock-research 特斯拉、stock-research TSLA focus。
   当用户讨论个股分析、股票研究、研报生成、想研究某只股票时使用此 skill。
@@ -11,7 +11,7 @@ compatibility: Requires Python 3.10+ and uv
 
 # 个股研报生成
 
-基于 yfinance 行情数据 + Web 搜索，按买方研究框架生成个股研报。
+基于 Finviz（美股主数据源）+ yfinance/AKShare 行情数据 + Web 搜索，按买方研究框架生成个股研报。
 
 > **路径约定**：下文路径均相对于本 SKILL.md 所在目录。
 
@@ -89,15 +89,17 @@ compatibility: Requires Python 3.10+ and uv
 
     mkdir -p data && uv run scripts/extract.py {SYMBOL} --mode {MODE} > data/{TICKER}_data.json
 
-脚本自动按 MODE 决定采集范围（focus = 10 个字段，deep = 17 个字段），输出紧凑 JSON。
-字段含义参见 `scripts/extract.py` 头部 docstring（运行 `uv run scripts/extract.py --help`）。
-某项数据不可用时对应字段值为 `"__unavailable__"`。
+脚本自动路由数据源：
+- **美股**：Finviz 为主（单页采集 70+ 指标 / 机构持仓 / 内部人交易 / 评级 / 新闻 / 异动原因），deep 模式追加 yfinance 完整财务报表
+- **非美股**：yfinance 为主 + AKShare A 股资金流
+
+输出 JSON 中 `_source` 字段标识数据来源（`"finviz"` 或 `"yfinance"`），字段结构因数据源不同而异。
+字段含义参见 `scripts/extract.py` 头部 docstring。某项数据不可用时对应字段值为 `"__unavailable__"`。
 
 **数据覆盖提示**：
-- 美股数据最完整（行情/财报/分析师/机构持仓均可用）
-- 港股数据较完整（分析师数据较少）
-- A 股数据有限（分析师共识、机构持仓几乎不可用）
-- 资金流数据（capital/capital_flow）：A 股可用（via AKShare），美股/港股不可用
+- 美股数据最完整：Finviz 单页包含 snapshot（82 项指标）、机构/基金持仓、内部人交易、分析师评级、新闻、异动原因、同行/ETF
+- 港股数据较完整（yfinance，分析师数据较少）
+- A 股数据有限（yfinance + AKShare，分析师共识/机构持仓几乎不可用，资金流可用）
 - 数据不可用的模块标注「数据暂不可用」，不编造
 
 ### 3B · Web 搜索
@@ -221,6 +223,6 @@ compatibility: Requires Python 3.10+ and uv
 
 ## 上下文管理
 
-- `scripts/extract.py` 输出紧凑 JSON（focus ~15KB, deep ~25KB）
+- `scripts/extract.py` 输出紧凑 JSON（美股 Finviz 路径更小，focus ~8KB, deep ~15KB）
 - Web 数据保存到文件，按需读取对应 WEB-N 节，不常驻上下文
 - 生成各模块时按需读取 data JSON 中的对应字段
