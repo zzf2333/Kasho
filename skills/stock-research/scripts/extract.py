@@ -200,7 +200,7 @@ def _fv_parse_json(html, script_id):
 
 def _fv_parse_chart_data(html):
     m = re.search(
-        r'var data = (\{"version":\d+,"ticker":"[A-Z]+".*?\});\s',
+        r'var data = (\{"version":\d+,"ticker":"[A-Z0-9]+".*?\});\s',
         html, re.DOTALL,
     )
     if not m:
@@ -368,7 +368,7 @@ def _fv_fmt_holders(inst_data):
         items = inst_data.get(src_key, [])
         if items:
             result[out_key] = [
-                {"name": i["name"], "pct": round(i["percOwnership"], 2)}
+                {"name": i.get("name", ""), "pct": round(i.get("percOwnership", 0), 2)}
                 for i in items
             ]
     return result if result else None
@@ -1080,7 +1080,7 @@ def _yfinance_collect(symbol, mode):
 
 def collect(symbol, mode):
     if _is_us_stock(symbol):
-        ticker = symbol.replace(".US", "").upper() if ".US" in symbol.upper() else symbol.upper()
+        ticker = symbol.upper().replace(".US", "")
         return _finviz_collect(ticker, mode)
     return _yfinance_collect(symbol, mode)
 
