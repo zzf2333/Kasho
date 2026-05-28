@@ -1,5 +1,6 @@
 ---
 name: stock-research
+version: 0.0.2
 description: >-
   个股研报生成 — 基于 Finviz/yfinance 行情数据 + Web 搜索生成买方视角研报。
   支持 focus（7模块精华版）和 deep（16模块完整研究，默认）两档。
